@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Topografie Europa Trainer</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://unpkg.com/topojson-client@3"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,300;0,400;0,700;1,400&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --paper-bg: #fdfbf7;
+            --ocean-blue: #dbebfa;
+            --land-default: #f4f1ea;
+            --land-hover: #ffeaa7;
+            --land-selected: #fab1a0;
+            --land-correct: #a8e6cf;
+            --land-highlight-test: #ff9f43;
+            --ai-color: #9b59b6;
+            --border-color: #555;
+            --text-main: #2d3436;
+            --accent-red: #d63031;
+            
+            /* Module Colors */
+            --river-color: #0c5da5;
+            --mountain-base: #8b5a2b;
+            --plas-color: #8accff;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Merriweather', serif;
+            background-color: var(--paper-bg);
+            color: var(--text-main);
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            overflow: hidden;
+            background-image: radial-gradient(#e0e0e0 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* Layout */
+        #app-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            flex-direction: column;
+        }
+
+        #nav-bar {
+            height: 60px;
+            background: #fff;
+            border-bottom: 2px solid var(--text-main);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 0 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            z-index: 20;
+        }
+
+        .nav-btn {
+            padding: 8px 16px;
+            border: 2px solid var(--text-main);
+            background: #f0f0f0;
+            cursor: pointer;
+            font-family: 'Open Sans', sans-serif;
+            font-weight: bold;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .nav-btn:hover { transform: translateY(-2px); background: #e0e0e0; }
+        .nav-btn.active { background: var(--text-main); color: #fff; transform: translateY(0); box-shadow: inset 0 2px 4px rgba(0,0,0,0.3); }
+        
+        .nav-btn.test-mode { border-color: var(--accent-red); color: var(--accent-red); }
+        .nav-btn.test-mode.active { background: var(--accent-red); color: #fff; }
+
+        .nav-btn.ai-mode { border-color: var(--ai-color); color: var(--ai-color); }
+        .nav-btn.ai-mode.active { background: var(--ai-color); color: #fff; }
+
+        #main-content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            flex-direction: row;
+        }
+
+        #map-container {
+            flex: 3;
+            position: relative;
+            background-color: var(--ocean-blue);
+            border-right: 2px solid var(--text-main);
+            overflow: hidden;
+        }
+
+        #sidebar {
+            flex: 1;
+            min-width: 300px;
+            max-width: 400px;
+            background-color: #fff;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            box-shadow: -5px 0 15px rgba(0,0,0,0.05);
+            z-index: 10;
+            overflow-y: auto;
+        }
+
+        /* --- Sidebar Panels --- */
+        .panel { display: none; flex-direction: column; height: 100%; }
+        .panel.visible { display: flex; }
+
+        .test-header {
+            background: #f0f0f0;
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            font-family: 'Open Sans', sans-serif;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+        }
+        .ai-header {
+            background: #f3e5f5;
+            border: 1px solid var(--ai-color);
+        }
+
+        .test-question-box {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .test-question-box h3 {
+            margin: 0 0 10px 0;
+            font-size: 1.1rem;
+            line-height: 1.4;
+        }
+        
+        .sidebar-input-group {
+            margin-bottom: 10px;
+        }
+        .sidebar-input-group label {
+            display: block;
+            font-size: 0.9rem;
+            font-weight: bold;
+            margin-bottom: 5px;
+            font-family: 'Open Sans', sans-serif;
+        }
+        .sidebar-input-group input {
+            width: 100%;
+            padding: 10px;
+            font-size: 1rem;
+            border: 2px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        
+        .btn-sidebar {
+            width: 100%;
+            padding: 12px;
+            background: var(--text-main);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        .btn-sidebar:hover { background: #000; }
+        
+        .btn-next { background: #27ae60; display: block; }
+        .btn-next:hover { background: #219150; }
+
+        .test-feedback {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: 'Open Sans', sans-serif;
+            font-size: 0.95rem;
+            display: none;
+        }
+        .test-feedback.success { background: #e8f5e9; color: #27ae60; border: 1px solid #27ae60; display: block; }
+        .test-feedback.error { background: #ffebee; color: #c0392b; border: 1px solid #c0392b; display: block; }
+
+        /* AI Specific */
+        .riddle-box {
+            background: #fafafa;
+            border-left: 4px solid var(--ai-color);
+            padding: 15px;
+            font-style: italic;
+            color: #555;
+            min-height: 80px;
+            position: relative;
+        }
+        .ai-loading {
+            display: none;
+            color: var(--ai-color);
+            font-weight: bold;
+            text-align: center;
+            padding: 20px;
+        }
+        .ai-loading::after {
+            content: " ✨";
+            animation: blink 1s infinite;
+        }
+        @keyframes blink { 50% { opacity: 0; } }
+
+
+        /* Map Styles */
+        svg { width: 100%; height: 100%; touch-action: none; transition: background-color 0.5s; }
+
+        .country { stroke: #999; stroke-width: 0.5px; fill: var(--land-default); transition: fill 0.2s ease; }
+        
+        .mode-countries .country { cursor: pointer; }
+        .mode-countries .country:hover { fill: var(--land-hover); stroke: #333; }
+        .mode-countries .country.active { fill: var(--land-selected) !important; stroke: #333; stroke-width: 1.5px; }
+        .mode-countries .country.solved { fill: var(--land-correct) !important; pointer-events: none; }
+
+        /* Test Mode Map Styles */
+        .mode-test .country { fill: #eee; stroke: #ccc; } 
+        .mode-test .active { 
+            fill: var(--land-highlight-test) !important; 
+            stroke: #333 !important; 
+            stroke-width: 2px !important;
+            filter: drop-shadow(0 0 5px rgba(0,0,0,0.3));
+        }
+        .mode-test .river-hitbox.active + .river-visual { stroke: var(--land-highlight-test); stroke-width: 5px; filter: drop-shadow(0 0 3px rgba(0,0,0,0.3)); }
+        
+        /* AI Riddle Mode Map Styles */
+        .mode-ai-riddle .country { cursor: pointer; }
+        .mode-ai-riddle .country:hover { fill: var(--land-hover); stroke: #666; }
+        .mode-ai-riddle .country.solved { fill: var(--land-correct) !important; }
+        .mode-ai-riddle .country.wrong { fill: var(--accent-red) !important; transition: fill 0.5s; }
+        
+        /* Features Styling */
+        .river-hitbox { fill: none; stroke: transparent; stroke-width: 20px; stroke-linecap: round; cursor: pointer; }
+        .river-visual { fill: none; stroke: var(--river-color); stroke-width: 2.5px; stroke-linecap: round; pointer-events: none; filter: url(#water-effect); opacity: 0.9; }
+        .river-hitbox:hover + .river-visual { stroke-width: 4px; stroke: #00a8ff; filter: none; }
+        .river-hitbox.active + .river-visual { stroke: var(--accent-red); stroke-width: 4px; filter: none; }
+        .river-hitbox.solved + .river-visual { stroke: var(--land-correct); stroke-width: 3px; filter: none; }
+
+        .mountain { fill: var(--mountain-base); stroke: none; cursor: pointer; opacity: 0.85; filter: url(#mountain-relief); }
+        .mountain:hover { opacity: 1; filter: url(#mountain-relief-hover); }
+        .mountain.active { fill: var(--land-selected); filter: none; stroke: var(--text-main); stroke-width: 1px; }
+        .mountain.solved { fill: var(--land-correct); filter: none; pointer-events: none; }
+
+        .plas { fill: var(--plas-color); fill-opacity: 0.5; stroke: var(--plas-color); stroke-width: 1px; cursor: pointer; filter: url(#water-effect); }
+        .plas:hover { fill-opacity: 0.7; }
+        .plas.active { fill: var(--land-selected); fill-opacity: 0.8; filter: none; }
+        .plas.solved { fill: var(--land-correct); fill-opacity: 0.6; filter: none; pointer-events: none; }
+
+        /* Modal (For Explore Modes) */
+        #question-modal {
+            position: absolute; background: #fff; padding: 1.5rem; width: 320px;
+            border: 2px solid var(--text-main); border-radius: 4px;
+            box-shadow: 8px 8px 0px rgba(0,0,0,0.8); display: none; z-index: 100;
+        }
+        #question-modal::before {
+            content: ''; position: absolute; top: -15px; left: 50%; width: 100px; height: 25px;
+            background: rgba(255, 240, 100, 0.6); transform: translateX(-50%) rotate(-2deg); z-index: -1;
+        }
+        .modal-header { font-size: 1.2rem; margin-bottom: 1.5rem; text-align: center; font-weight: bold; border-bottom: 2px dashed #ccc; padding-bottom: 10px; }
+        .input-group { margin-bottom: 1rem; }
+        .input-group label { display: block; font-family: 'Open Sans', sans-serif; font-size: 0.9rem; margin-bottom: 0.3rem; font-weight: 600; }
+        .input-group input { width: 100%; padding: 8px; font-family: 'Open Sans', sans-serif; border: 1px solid #aaa; border-radius: 4px; box-sizing: border-box; font-size: 1rem; color: #333; }
+        .input-group input.hint-active { color: #27ae60; font-weight: bold; border-color: #27ae60; background-color: #f0fff4; }
+        .btn-submit { width: 100%; padding: 10px; background-color: var(--text-main); color: #fff; border: none; font-family: 'Open Sans', sans-serif; font-weight: bold; cursor: pointer; transition: transform 0.1s; }
+        .btn-submit:hover { transform: translateY(-2px); background-color: #000; }
+        .feedback-msg { margin-top: 1rem; font-size: 0.9rem; text-align: center; min-height: 1.2em; font-style: italic; }
+        .feedback-success { color: #27ae60; font-weight: bold; }
+        .feedback-error { color: #c0392b; }
+
+        /* Report Overlay (End of Test) */
+        #report-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.95); display: none;
+            flex-direction: column; align-items: center; justify-content: center; z-index: 200; text-align: center;
+        }
+        .report-card { background: #fff; padding: 40px; border: 4px double var(--text-main); box-shadow: 0 10px 20px rgba(0,0,0,0.1); max-width: 400px; }
+        .report-title { font-size: 2rem; margin-bottom: 20px; font-family: 'Merriweather', serif; }
+        .report-score { font-size: 1.5rem; color: #0984e3; font-weight: bold; margin-bottom: 30px; }
+        .report-btn { display: inline-block; margin: 10px; padding: 12px 24px; font-size: 1rem; border: none; cursor: pointer; font-family: 'Open Sans', sans-serif; font-weight: bold; color: #fff; }
+        .btn-continue { background-color: #27ae60; }
+        .btn-stop { background-color: var(--accent-red); }
+
+        /* Sidebar Styling */
+        .notebook-header { text-align: center; border-bottom: 4px double var(--text-main); padding-bottom: 10px; margin-bottom: 20px; }
+        .notebook-header h1 { font-size: 1.5rem; margin: 0; }
+        .score-board { background: #eee; padding: 10px; border-radius: 4px; margin-bottom: 20px; display: flex; justify-content: space-between; font-family: 'Open Sans', sans-serif; font-weight: bold; }
+        .log-container { flex: 1; overflow-y: auto; border-top: 1px solid #ddd; }
+        .log-entry { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f0f0f0; font-size: 0.9rem; font-family: 'Open Sans', sans-serif; }
+        .log-entry .check { color: #27ae60; margin-right: 8px; }
+        #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 1.5rem; pointer-events: none; }
+
+        @media (max-width: 768px) {
+            #main-content { flex-direction: column; }
+            #map-container { flex: none; height: 55vh; width: 100%; border-right: none; border-bottom: 2px solid var(--text-main); }
+            #sidebar { flex: none; height: 35vh; width: 100%; padding: 15px; }
+            #question-modal { position: fixed !important; top: 70px !important; left: 50% !important; transform: translateX(-50%) !important; width: 90%; max-width: 350px; }
+            #nav-bar { overflow-x: auto; justify-content: flex-start; }
+            .nav-btn { white-space: nowrap; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app-container">
+        <nav id="nav-bar">
+            <button class="nav-btn active" onclick="switchModule('countries')">Landen</button>
+            <button class="nav-btn" onclick="switchModule('mountains')">Gebergten</button>
+            <button class="nav-btn" onclick="switchModule('rivers')">Rivieren</button>
+            <button class="nav-btn" onclick="switchModule('plassen')">Plassen</button>
+            <button class="nav-btn test-mode" onclick="switchModule('test')">Test mij</button>
+            <button class="nav-btn ai-mode" onclick="switchModule('ai-riddle')">✨ AI Raadsel</button>
+        </nav>
+
+        <div id="main-content">
+            <div id="map-container">
+                <div id="loading">Kaart laden...</div>
+                
+                <!-- Report Overlay (Test Mode End) -->
+                <div id="report-overlay">
+                    <div class="report-card">
+                        <div class="report-title" id="report-title">Tussenstand</div>
+                        <div class="report-score">Score: <span id="report-score-val">0</span></div>
+                        <div id="report-msg" style="margin-bottom: 20px; font-style: italic;"></div>
+                        <button class="report-btn btn-continue" onclick="continueTest()">Verder doen</button>
+                        <button class="report-btn btn-stop" onclick="switchModule('countries')">Stoppen</button>
+                    </div>
+                </div>
+
+                <!-- Popup Modal (Only for Explore Modes) -->
+                <div id="question-modal">
+                    <div class="modal-header" id="modal-title">Identificeer locatie</div>
+                    <div class="input-group">
+                        <label for="input-1" id="label-1">Naam</label>
+                        <input type="text" id="input-1" autocomplete="off">
+                    </div>
+                    <div class="input-group" id="group-2">
+                        <label for="input-2" id="label-2">Hoofdstad</label>
+                        <input type="text" id="input-2" autocomplete="off">
+                    </div>
+                    <button class="btn-submit" onclick="submitAnswer()">Controleer</button>
+                    <div id="feedback" class="feedback-msg"></div>
+                </div>
+            </div>
+
+            <div id="sidebar">
+                <div class="notebook-header">
+                    <h1 id="notebook-title">Landen</h1>
+                    <p style="margin:5px 0 0 0; font-size:0.9rem; color:#666;">Topografie Europa</p>
+                </div>
+
+                <!-- Panel 1: Log & Score (Standard Mode) -->
+                <div id="panel-log" class="panel visible">
+                    <div class="score-board">
+                        <span>Score: <span id="score-val">0</span></span>
+                        <span>Gevonden: <span id="count-val">0</span></span>
+                    </div>
+                    <div id="log-list" class="log-container">
+                        <div style="text-align:center; padding: 20px; color: #999; font-style: italic;" id="empty-state">
+                            Kies een item op de kaart...
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel 2: Test Questions (Test Mode) -->
+                <div id="panel-test" class="panel">
+                    <div class="test-header">
+                        <span id="test-progress">Vraag 1/10</span>
+                        <span>Score: <span id="test-score">0</span></span>
+                    </div>
+                    <div class="test-question-box">
+                        <h3 id="test-instruction">Welk land is aangeduid?</h3>
+                        
+                        <div class="sidebar-input-group">
+                            <label>Naam</label>
+                            <input type="text" id="test-inp-name" autocomplete="off">
+                        </div>
+                        
+                        <div class="sidebar-input-group" id="test-group-capital">
+                            <label>Hoofdstad</label>
+                            <input type="text" id="test-inp-capital" autocomplete="off">
+                        </div>
+
+                        <button class="btn-sidebar" id="btn-test-action" onclick="submitTestAnswer()">Bevestigen</button>
+                        
+                        <div id="test-feedback" class="test-feedback"></div>
+                    </div>
+                </div>
+
+                <!-- Panel 3: AI Riddle Mode -->
+                <div id="panel-ai" class="panel">
+                    <div class="test-header ai-header">
+                        <span>✨ AI Raadsel</span>
+                        <span>Score: <span id="ai-score">0</span></span>
+                    </div>
+                    <div class="test-question-box">
+                        <div class="ai-loading" id="ai-loading">Gemini denkt na...</div>
+                        <div id="riddle-container">
+                            <p style="margin-bottom:5px; font-weight:bold;">Waar ben ik?</p>
+                            <div class="riddle-box" id="riddle-text">
+                                Druk op start om een raadsel te genereren...
+                            </div>
+                        </div>
+                        
+                        <div style="margin-top:20px; font-size:0.9rem; color:#666;">
+                            Klik op de kaart om het juiste antwoord aan te duiden.
+                        </div>
+
+                        <div id="ai-feedback" class="test-feedback"></div>
+                        <button class="btn-sidebar btn-next" id="btn-ai-next" onclick="nextAIRiddle()" style="display:none;">Volgend Raadsel</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const apiKey = ""; // Provided by environment
+
+        // --- DATA ---
+        // Added extensive aliases
+        const countryData = {
+            "008": { name: "Albanië", capital: "Tirana", aliases: ["Albanie"] }, 
+            "020": { name: "Andorra", capital: "Andorra la Vella", aliases: [] }, 
+            "040": { name: "Oostenrijk", capital: "Wenen", aliases: ["Austria"] }, 
+            "112": { name: "Wit-Rusland", capital: "Minsk", aliases: ["Wit Rusland", "Belarus"] }, 
+            "056": { name: "België", capital: "Brussel", aliases: ["Belgie", "Belgium"] }, 
+            "070": { name: "Bosnië en Herzegovina", capital: "Sarajevo", aliases: ["Bosnie en Herzegovina", "Bosnië-Herzegovina", "Bosnie-Herzegovina", "Bosnië", "Bosnie"] }, 
+            "100": { name: "Bulgarije", capital: "Sofia", aliases: ["Bulgaria"] }, 
+            "191": { name: "Kroatië", capital: "Zagreb", aliases: ["Kroatie", "Croatia"] }, 
+            "203": { name: "Tsjechië", capital: "Praag", aliases: ["Tsjechie", "Tsjechische Republiek", "Czechia", "Czech Republic"] }, 
+            "208": { name: "Denemarken", capital: "Kopenhagen", aliases: ["Denmark"] }, 
+            "233": { name: "Estland", capital: "Tallinn", aliases: ["Estonia"] }, 
+            "246": { name: "Finland", capital: "Helsinki", aliases: [] }, 
+            "250": { name: "Frankrijk", capital: "Parijs", aliases: ["France"] }, 
+            "276": { name: "Duitsland", capital: "Berlijn", aliases: ["Germany"] }, 
+            "300": { name: "Griekenland", capital: "Athene", aliases: ["Greece"] }, 
+            "348": { name: "Hongarije", capital: "Boedapest", aliases: ["Hungary"] }, 
+            "352": { name: "IJsland", capital: "Reykjavik", aliases: ["Ijsland", "Iceland"] }, 
+            "372": { name: "Ierland", capital: "Dublin", aliases: ["Ireland"] }, 
+            "380": { name: "Italië", capital: "Rome", aliases: ["Italie", "Italy"] }, 
+            "428": { name: "Letland", capital: "Riga", aliases: ["Latvia"] }, 
+            "438": { name: "Liechtenstein", capital: "Vaduz", aliases: [] }, 
+            "440": { name: "Litouwen", capital: "Vilnius", aliases: ["Lithuania"] }, 
+            "442": { name: "Luxemburg", capital: "Luxemburg", aliases: ["Luxembourg"] }, 
+            "470": { name: "Malta", capital: "Valletta", aliases: [] }, 
+            "498": { name: "Moldavië", capital: "Chisinau", aliases: ["Moldavie", "Moldova"] }, 
+            "499": { name: "Montenegro", capital: "Podgorica", aliases: [] }, 
+            "528": { name: "Nederland", capital: "Amsterdam", aliases: ["The Netherlands", "Holland"] }, 
+            "807": { name: "Noord-Macedonië", capital: "Skopje", aliases: ["Noord Macedonie", "Noord-Macedonie", "Noord Macedonië", "Macedonië", "Macedonie"] }, 
+            "578": { name: "Noorwegen", capital: "Oslo", aliases: ["Norway"] }, 
+            "616": { name: "Polen", capital: "Warschau", aliases: ["Poland"] }, 
+            "620": { name: "Portugal", capital: "Lissabon", aliases: [] }, 
+            "642": { name: "Roemenië", capital: "Boekarest", aliases: ["Roemenie", "Romania"] }, 
+            "643": { name: "Rusland", capital: "Moskou", aliases: ["Russia", "Russische Federatie"] }, 
+            "674": { name: "San Marino", capital: "San Marino", aliases: [] }, 
+            "688": { name: "Servië", capital: "Belgrado", aliases: ["Servie", "Serbia"] }, 
+            "703": { name: "Slowakije", capital: "Bratislava", aliases: ["Slovakia"] }, 
+            "705": { name: "Slovenië", capital: "Ljubljana", aliases: ["Slovenie", "Slovenia"] }, 
+            "724": { name: "Spanje", capital: "Madrid", aliases: ["Spain"] }, 
+            "752": { name: "Zweden", capital: "Stockholm", aliases: ["Sweden"] }, 
+            "756": { name: "Zwitserland", capital: "Bern", aliases: ["Switzerland"] }, 
+            "804": { name: "Oekraïne", capital: "Kiev", aliases: ["Oekraine", "Ukraine"] }, 
+            "826": { name: "Verenigd Koninkrijk", capital: "Londen", aliases: ["Verenigd Koninkrijk", "Groot Brittannië", "Groot Brittannie", "Groot-Brittannië", "Groot-Brittannie", "Engeland", "UK", "United Kingdom"] }, 
+            "336": { name: "Vaticaanstad", capital: "Vaticaanstad", aliases: ["Vaticaan"] }
+        };
+
+        const mountainFeatures = [
+            { id: "m1", name: "Pyreneeën", aliases: ["Pyreneeen", "Pyrenees"], type: "Polygon", coords: [[[-1.8, 43.4], [-1.0, 43.0], [0.5, 42.6], [2.0, 42.4], [3.3, 42.4], [3.0, 42.0], [1.5, 42.2], [-0.5, 42.6], [-2.0, 43.1], [-1.8, 43.4]]] },
+            { id: "m2", name: "Alpen", aliases: ["Alps"], type: "Polygon", coords: [[[7.0, 44.0], [6.5, 45.0], [6.8, 46.0], [8.0, 46.8], [9.5, 47.2], [11.0, 47.4], [13.0, 47.6], [15.0, 47.5], [16.0, 46.8], [14.0, 46.2], [12.0, 46.0], [10.5, 46.2], [9.0, 46.0], [8.0, 45.5], [7.5, 44.5], [7.0, 44.0]]] },
+            { id: "m3", name: "Scandinavisch Hoogland", aliases: ["Scandinavisch gebergte", "Scandinavische bergen"], type: "Polygon", coords: [[[6.0, 59.0], [5.5, 61.0], [6.5, 63.0], [10.0, 65.0], [14.0, 67.0], [18.0, 68.5], [20.0, 69.5], [23.0, 70.0], [21.0, 68.0], [16.0, 65.0], [13.0, 63.0], [10.0, 61.0], [8.0, 59.5], [6.0, 59.0]]] },
+            { id: "m4", name: "Kaukasus", aliases: ["Caucasus"], type: "Polygon", coords: [[[37.0, 45.0], [39.0, 44.0], [42.0, 43.2], [45.0, 42.5], [48.0, 41.5], [49.5, 40.5], [48.0, 40.8], [45.0, 41.5], [42.0, 42.5], [39.0, 43.0], [37.0, 45.0]]] },
+            { id: "m5", name: "Karpaten", aliases: ["Carpathians", "Karpatische bergen", "Carpaten"], type: "Polygon", coords: [[[17.5, 49.5], [19.0, 49.8], [21.0, 49.5], [23.0, 49.0], [24.5, 48.0], [25.5, 47.0], [26.0, 46.0], [26.5, 45.5], [25.0, 45.2], [23.5, 45.8], [22.5, 46.5], [23.5, 47.5], [23.0, 48.2], [21.0, 48.5], [19.0, 48.8], [17.5, 49.5]]] },
+            { id: "m6", name: "Oeral", aliases: ["Ural", "Oeralgebergte", "Ural mountains"], type: "Polygon", coords: [[[57.0, 66.0], [59.0, 66.0], [60.5, 62.0], [60.0, 58.0], [59.0, 54.0], [56.0, 54.0], [57.0, 58.0], [58.0, 62.0], [57.0, 66.0]]] }
+        ];
+
+        const riverFeatures = [
+            { id: "r1", name: "Rhône", aliases: ["Rhone"], coords: [[8.0, 46.5], [7.0, 46.3], [6.2, 46.2], [5.5, 46.0], [4.8, 45.8], [4.8, 45.0], [4.7, 44.5], [4.6, 43.8], [4.8, 43.3]] },
+            { id: "r2", name: "Seine", aliases: [], coords: [[4.5, 47.5], [3.5, 48.2], [2.5, 48.5], [2.3, 48.9], [1.5, 49.0], [0.8, 49.4], [0.2, 49.4]] },
+            { id: "r3", name: "Donau", aliases: ["Danube"], coords: [[8.0, 48.0], [10.0, 48.5], [12.0, 49.0], [14.0, 48.3], [16.5, 48.2], [19.0, 47.5], [19.0, 46.0], [21.0, 45.0], [23.0, 44.0], [26.0, 44.0], [28.0, 45.0], [29.5, 45.2]] },
+            { id: "r4", name: "Wolga", aliases: ["Volga"], coords: [[33.0, 57.0], [36.0, 56.5], [40.0, 57.5], [44.0, 56.0], [48.0, 56.0], [49.0, 54.0], [48.0, 52.0], [46.0, 51.0], [45.0, 49.0], [45.0, 48.0], [46.0, 47.0], [48.0, 46.0]] }
+        ];
+
+        const plasFeatures = [
+            { id: "p1", name: "Middellandse Zee", aliases: ["Middellandsezee", "Middellandse"], type: "Polygon", coords: [[[-5.6, 36.0], [-2.0, 37.0], [0.0, 39.0], [3.0, 42.0], [7.0, 43.0], [10.0, 44.0], [13.0, 46.0], [19.0, 41.0], [23.0, 40.0], [27.0, 38.0], [36.0, 36.0], [35.0, 32.0], [20.0, 31.0], [10.0, 34.0], [5.0, 36.0], [-5.6, 36.0]]] },
+            { id: "p2", name: "Golf van Biskaje", aliases: ["Golf van Biscaye", "Biskaje", "Biscaye", "Bay of Biscay"], type: "Polygon", coords: [[[-5.0, 48.5], [-3.0, 47.5], [-1.5, 46.0], [-1.2, 44.0], [-1.8, 43.4], [-4.0, 43.5], [-8.0, 43.8], [-5.0, 48.5]]] },
+            { id: "p3", name: "Noordzee", aliases: ["Noord zee", "North Sea"], type: "Polygon", coords: [[[-4.0, 61.0], [5.0, 61.0], [8.0, 57.5], [8.5, 54.0], [4.5, 52.0], [1.5, 51.0], [0.5, 51.5], [-0.5, 53.5], [-2.5, 56.5], [-4.0, 61.0]]] },
+            { id: "p4", name: "Oostzee", aliases: ["Oost zee", "Baltische zee", "Baltic Sea"], type: "Polygon", coords: [[[10.0, 54.0], [12.5, 56.0], [13.0, 55.5], [16.5, 56.0], [19.0, 59.5], [17.0, 61.0], [21.0, 65.0], [25.0, 65.5], [22.0, 61.0], [25.0, 60.5], [30.0, 60.0], [28.0, 59.5], [24.0, 58.0], [20.0, 55.0], [14.0, 54.0], [10.0, 54.0]]] },
+            { id: "p5", name: "Zwarte Zee", aliases: ["Zwartezee", "Black Sea"], type: "Polygon", coords: [[[27.5, 42.0], [29.0, 46.0], [31.0, 46.5], [33.0, 46.0], [36.0, 45.5], [40.0, 44.5], [41.8, 42.0], [41.0, 41.0], [36.0, 41.2], [30.0, 41.2], [27.5, 42.0]]] },
+            { id: "p6", name: "Kaspische Zee", aliases: ["Kaspischezee", "Caspian Sea"], type: "Polygon", coords: [[[47.5, 44.0], [49.0, 47.0], [52.0, 46.5], [53.0, 43.0], [54.0, 40.0], [53.5, 37.5], [51.0, 36.8], [49.0, 40.0], [49.0, 41.5], [47.5, 44.0]]] }
+        ];
+
+        // --- GLOBAL ---
+        let currentMode = 'countries';
+        let activeId = null;
+        let score = 0;
+        let solvedCount = 0;
+        let solvedSet = new Set();
+        let currentFailCount = 0;
+        let europeanCountriesFeatures = [];
+        let testPool = [];
+        let testQuestionCount = 0;
+        let currentTestItem = null;
+        let testState = 'answering'; // 'answering' or 'feedback'
+        let countdownTimer = null;
+        
+        // AI Riddle Mode
+        let aiRiddleTarget = null;
+        let aiRiddleState = 'loading'; // 'loading', 'active', 'success', 'fail'
+
+        // --- D3 ---
+        const width = 800;
+        const height = 600;
+        const svg = d3.select("#map-container").append("svg").attr("viewBox", `0 0 ${width} ${height}`).attr("preserveAspectRatio", "xMidYMid slice");
+        const defs = svg.append("defs");
+        const filter = defs.append("filter").attr("id", "mountain-relief").attr("x", "-20%").attr("y", "-20%").attr("width", "140%").attr("height", "140%");
+        filter.append("feTurbulence").attr("type", "fractalNoise").attr("baseFrequency", "0.05").attr("numOctaves", "3").attr("result", "noise");
+        filter.append("feDiffuseLighting").attr("in", "noise").attr("lighting-color", "#ffffff").attr("surfaceScale", "3").attr("result", "light").append("feDistantLight").attr("azimuth", "45").attr("elevation", "60");
+        filter.append("feComposite").attr("operator", "in").attr("in", "light").attr("in2", "SourceGraphic").attr("result", "composite");
+        filter.append("feBlend").attr("in", "composite").attr("in2", "SourceGraphic").attr("mode", "multiply");
+        const filterHover = defs.append("filter").attr("id", "mountain-relief-hover").attr("x", "-20%").attr("y", "-20%").attr("width", "140%").attr("height", "140%");
+        filterHover.append("feTurbulence").attr("type", "fractalNoise").attr("baseFrequency", "0.05").attr("numOctaves", "3").attr("result", "noise");
+        const lightH = filterHover.append("feDiffuseLighting").attr("in", "noise").attr("lighting-color", "#fff").attr("surfaceScale", "5").attr("result", "light");
+        lightH.append("feDistantLight").attr("azimuth", "45").attr("elevation", "40");
+        filterHover.append("feComposite").attr("operator", "in").attr("in", "light").attr("in2", "SourceGraphic").attr("result", "composite");
+        filterHover.append("feBlend").attr("in", "composite").attr("in2", "SourceGraphic").attr("mode", "multiply");
+        const waterFilter = defs.append("filter").attr("id", "water-effect").attr("x", "-20%").attr("y", "-20%").attr("width", "140%").attr("height", "140%");
+        waterFilter.append("feTurbulence").attr("type", "turbulence").attr("baseFrequency", "0.02").attr("numOctaves", "2").attr("result", "turbulence");
+        waterFilter.append("feDisplacementMap").attr("in2", "turbulence").attr("in", "SourceGraphic").attr("scale", "3").attr("xChannelSelector", "R").attr("yChannelSelector", "G");
+
+        const projection = d3.geoMercator().center([15, 54]).scale(600).translate([width / 2, height / 2]);
+        const pathGenerator = d3.geoPath().projection(projection);
+        const gMap = svg.append("g").attr("class", "map-layer");
+        const gFeatureLayer = svg.append("g").attr("class", "feature-layer");
+        const zoom = d3.zoom().scaleExtent([0.5, 8]).on("zoom", (event) => { gMap.attr("transform", event.transform); gFeatureLayer.attr("transform", event.transform); });
+        svg.call(zoom);
+
+        d3.json("https://unpkg.com/world-atlas@2.0.2/countries-50m.json").then(world => {
+            document.getElementById('loading').style.display = 'none';
+            const countries = topojson.feature(world, world.objects.countries).features;
+            europeanCountriesFeatures = countries.filter(d => countryData[d.id]);
+            gMap.selectAll("path").data(europeanCountriesFeatures).enter().append("path").attr("id", d => "c-" + d.id).attr("class", "country").attr("d", pathGenerator).on("click", handleCountryClick);
+            svg.attr("class", "mode-countries");
+            autoZoomToModule('countries');
+        });
+
+        // --- Logic ---
+        function switchModule(mode) {
+            currentMode = mode;
+            closeModal();
+            activeId = null;
+            solvedSet.clear();
+            score = 0;
+            solvedCount = 0;
+            updateSidebarDisplay();
+            document.getElementById('report-overlay').style.display = 'none';
+            document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+            
+            if(mode === 'ai-riddle') document.querySelector('.nav-btn.ai-mode').classList.add('active');
+            else if(mode === 'test') document.querySelector('.nav-btn.test-mode').classList.add('active');
+            else {
+                const buttons = document.querySelectorAll('.nav-btn');
+                for(let b of buttons) {
+                    if(b.getAttribute('onclick').includes(mode)) b.classList.add('active');
+                }
+            }
+
+            document.querySelectorAll('.panel').forEach(p => p.classList.remove('visible'));
+
+            if (mode === 'test') {
+                svg.attr("class", "mode-test");
+                document.getElementById('panel-test').classList.add('visible');
+                document.getElementById('notebook-title').innerText = "Test mij";
+                startTestMode();
+            } else if (mode === 'ai-riddle') {
+                svg.attr("class", "mode-ai-riddle");
+                document.getElementById('panel-ai').classList.add('visible');
+                document.getElementById('notebook-title').innerText = "✨ AI Raadsel";
+                startAIRiddleMode();
+            } else {
+                svg.attr("class", "mode-" + (mode === 'countries' ? 'countries' : 'features'));
+                document.getElementById('panel-log').classList.add('visible');
+                const titles = { countries: "Landen", mountains: "Gebergten", rivers: "Rivieren", plassen: "Plassen" };
+                document.getElementById('notebook-title').innerText = titles[mode];
+                renderFeatures(mode);
+                if (mode === 'countries') autoZoomToModule('countries');
+                else autoZoomToModule(mode);
+            }
+        }
+
+        // --- Helper: Find Name by ID ---
+        function findItemNameById(id) {
+            if (id.startsWith('c-')) {
+                const cleanId = id.substring(2); 
+                return countryData[cleanId] ? countryData[cleanId].name : "Onbekend";
+            }
+            let feature = mountainFeatures.find(f => f.id === id) || 
+                          riverFeatures.find(f => f.id === id) || 
+                          plasFeatures.find(f => f.id === id);
+            return feature ? feature.name : "Onbekend";
+        }
+
+        // --- Countdown Helper ---
+        function startCountdown(onComplete, btnId) {
+            if (countdownTimer) clearInterval(countdownTimer);
+            let timeLeft = 10;
+            const btn = document.getElementById(btnId);
+            const updateBtnText = () => { btn.innerText = `Volgende vraag (${timeLeft})`; };
+            updateBtnText();
+            btn.className = "btn-sidebar btn-next";
+            btn.style.display = "block";
+            
+            btn.onclick = () => { 
+                clearInterval(countdownTimer); 
+                onComplete(); 
+            };
+
+            countdownTimer = setInterval(() => {
+                timeLeft--;
+                if(timeLeft <= 0) {
+                    clearInterval(countdownTimer);
+                    onComplete();
+                } else {
+                    updateBtnText();
+                }
+            }, 1000);
+        }
+
+        // --- Focus On Item ---
+        function focusOnItem(item) {
+            let feature = null;
+            if (item.type === 'country') {
+                feature = europeanCountriesFeatures.find(f => f.id === item.id);
+            } else {
+                let source = null;
+                if (item.type === 'mountain') source = mountainFeatures.find(f => f.id === item.id);
+                if (item.type === 'river') source = riverFeatures.find(f => f.id === item.id);
+                if (item.type === 'plas') source = plasFeatures.find(f => f.id === item.id);
+                if (source) {
+                    let geometryType = (item.type === 'river') ? "LineString" : "Polygon";
+                    feature = { type: "Feature", geometry: { type: geometryType, coordinates: source.coords } };
+                }
+            }
+            if (feature) {
+                fitBounds([feature], 0.2); 
+            }
+        }
+
+        function startAIRiddleMode() {
+            renderFeatures('test');
+            autoZoomToModule('countries');
+            nextAIRiddle();
+        }
+
+        async function nextAIRiddle() {
+            if (countdownTimer) clearInterval(countdownTimer);
+            document.getElementById('riddle-text').style.display = 'none';
+            document.getElementById('ai-loading').style.display = 'block';
+            document.getElementById('ai-feedback').style.display = 'none';
+            document.getElementById('btn-ai-next').style.display = 'none';
+            document.getElementById('riddle-text').innerText = "";
+            d3.selectAll('.solved').classed('solved', false);
+            d3.selectAll('.wrong').classed('wrong', false);
+
+            const allItems = [];
+            for (let id in countryData) allItems.push({ id: id, type: 'land', name: countryData[id].name });
+            mountainFeatures.forEach(f => allItems.push({ id: f.id, type: 'gebergte', name: f.name }));
+            riverFeatures.forEach(f => allItems.push({ id: f.id, type: 'rivier', name: f.name }));
+            plasFeatures.forEach(f => allItems.push({ id: f.id, type: 'water', name: f.name }));
+            
+            aiRiddleTarget = allItems[Math.floor(Math.random() * allItems.length)];
+            aiRiddleState = 'active';
+
+            try {
+                const prompt = `Je bent een aardrijkskundeleraar. Schrijf een raadsel van maximaal 3 zinnen over ${aiRiddleTarget.name} (een ${aiRiddleTarget.type} in Europa) voor een slimme 12-jarige. 
+                Gebruik concrete hints zoals windrichting, buurlanden of bekende kenmerken, maar maak het niet té makkelijk.
+                Gebruik de naam '${aiRiddleTarget.name}' NIET in de tekst. 
+                Antwoord in het Nederlands.`;
+                
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                });
+                const data = await response.json();
+                if (data.error) throw new Error(data.error.message);
+                const riddle = data.candidates[0].content.parts[0].text;
+                document.getElementById('ai-loading').style.display = 'none';
+                document.getElementById('riddle-text').style.display = 'block';
+                document.getElementById('riddle-text').innerText = riddle;
+            } catch (err) {
+                console.error("Gemini Error:", err);
+                document.getElementById('ai-loading').style.display = 'none';
+                document.getElementById('riddle-text').style.display = 'block';
+                document.getElementById('riddle-text').innerText = "Oeps, ik kon geen raadsel bedenken. Probeer het opnieuw.";
+                document.getElementById('btn-ai-next').style.display = 'block';
+                document.getElementById('btn-ai-next').onclick = nextAIRiddle;
+            }
+        }
+
+        function checkAIRiddleAnswer(clickedId) {
+            if (aiRiddleState !== 'active') return;
+            const feedbackEl = document.getElementById('ai-feedback');
+            
+            if (clickedId === aiRiddleTarget.id) {
+                aiRiddleState = 'success';
+                score += 2; // Scoring rule: 2 points for items
+                document.getElementById('ai-score').innerText = score;
+                feedbackEl.innerText = `Correct! Het was inderdaad: ${aiRiddleTarget.name}`;
+                feedbackEl.className = "test-feedback success";
+                feedbackEl.style.display = 'block';
+                
+                if (aiRiddleTarget.type === 'land') d3.select("#c-" + clickedId).classed("solved", true);
+                else if (aiRiddleTarget.type === 'rivier') gFeatureLayer.selectAll("g").filter(d => d.id === clickedId).select(".river-hitbox").classed("solved", true);
+                else if (aiRiddleTarget.type === 'gebergte') gFeatureLayer.selectAll(".mountain").filter(d => d.id === clickedId).classed("solved", true);
+                else gFeatureLayer.selectAll(".plas").filter(d => d.id === clickedId).classed("solved", true);
+                
+                startCountdown(nextAIRiddle, 'btn-ai-next');
+                confettiEffect();
+            } else {
+                let clickedName = findItemNameById(clickedId);
+                feedbackEl.innerText = `Helaas. Je klikte op: ${clickedName}. Het juiste antwoord was: ${aiRiddleTarget.name}`;
+                feedbackEl.className = "test-feedback error";
+                feedbackEl.style.display = 'block';
+                
+                if (clickedId.startsWith('c-') || clickedId.length === 3) d3.select("#c-" + clickedId).classed("wrong", true);
+                else if(d3.select("#m-" + clickedId).empty() === false) d3.select("#m-" + clickedId).classed("wrong", true);
+                else if(d3.select("#p-" + clickedId).empty() === false) d3.select("#p-" + clickedId).classed("wrong", true);
+                else if(d3.select("#r-" + clickedId).empty() === false) d3.select("#r-" + clickedId).select(".river-hitbox").classed("wrong", true);
+
+                setTimeout(() => d3.selectAll(".wrong").classed("wrong", false), 1000);
+            }
+        }
+
+        function startTestMode() {
+            renderFeatures('test');
+            testPool = [];
+            for (let id in countryData) testPool.push({ id: id, type: 'country', name: countryData[id].name, capital: countryData[id].capital, aliases: countryData[id].aliases || [] });
+            mountainFeatures.forEach(f => testPool.push({ id: f.id, type: 'mountain', name: f.name, aliases: f.aliases }));
+            riverFeatures.forEach(f => testPool.push({ id: f.id, type: 'river', name: f.name, aliases: f.aliases }));
+            plasFeatures.forEach(f => testPool.push({ id: f.id, type: 'plas', name: f.name, aliases: f.aliases }));
+            testPool.sort(() => Math.random() - 0.5);
+            testQuestionCount = 0;
+            score = 0;
+            nextTestQuestion();
+        }
+
+        function nextTestQuestion() {
+            if (countdownTimer) clearInterval(countdownTimer);
+            if (testPool.length === 0) { showReport(true); return; }
+            if (testQuestionCount > 0 && testQuestionCount % 10 === 0 && testState === 'answering') { showReport(false); return; }
+
+            testState = 'answering';
+            currentTestItem = testPool.pop();
+            activeId = currentTestItem.id;
+            testQuestionCount++;
+
+            highlightTestItem(currentTestItem);
+            focusOnItem(currentTestItem);
+            
+            document.getElementById('test-progress').innerText = `Vraag ${testQuestionCount}`;
+            document.getElementById('test-score').innerText = score;
+            document.getElementById('test-feedback').style.display = 'none';
+            document.getElementById('test-inp-name').value = '';
+            document.getElementById('test-inp-capital').value = '';
+            
+            const btn = document.getElementById('btn-test-action');
+            btn.innerText = "Bevestigen";
+            btn.className = "btn-sidebar";
+            btn.onclick = submitTestAnswer;
+
+            const labelTitle = { country: "land", mountain: "gebergte", river: "rivier", plas: "water" };
+            document.getElementById('test-instruction').innerText = `Welk ${labelTitle[currentTestItem.type]} is aangeduid?`;
+            
+            document.getElementById('test-group-capital').style.display = (currentTestItem.type === 'country') ? 'block' : 'none';
+            document.getElementById('test-inp-name').focus();
+        }
+
+        function highlightTestItem(item) {
+            d3.selectAll(".active").classed("active", false);
+            if (item.type === 'country') d3.select("#c-" + item.id).classed("active", true);
+            else if (item.type === 'river') gFeatureLayer.selectAll("g").filter(d => d.id === item.id).select(".river-hitbox").classed("active", true);
+            else if (item.type === 'mountain') gFeatureLayer.selectAll(".mountain").filter(d => d.id === item.id).classed("active", true);
+            else if (item.type === 'plas') gFeatureLayer.selectAll(".plas").filter(d => d.id === item.id).classed("active", true);
+        }
+
+        function submitTestAnswer() {
+            if (testState === 'feedback') { nextTestQuestion(); return; }
+
+            const inp1 = document.getElementById('test-inp-name').value;
+            const inp2 = document.getElementById('test-inp-capital').value;
+            
+            let r1, r2 = { correct: true };
+            if (currentTestItem.type === 'country') {
+                // Now using the aliases from test item
+                r1 = checkAnswer(inp1, currentTestItem.name, currentTestItem.aliases || []);
+                r2 = checkAnswer(inp2, currentTestItem.capital, []);
+            } else {
+                r1 = checkAnswer(inp1, currentTestItem.name, currentTestItem.aliases || []);
+            }
+
+            const feedbackEl = document.getElementById('test-feedback');
+            feedbackEl.style.display = 'block'; 
+            
+            testState = 'feedback';
+
+            if (r1.correct && r2.correct) {
+                if (currentTestItem.type === 'country') score += 2; 
+                else score += 2;
+                
+                feedbackEl.innerText = "Correct!";
+                feedbackEl.className = "test-feedback success";
+                
+                if (currentTestItem.type === 'country') d3.select("#c-" + activeId).classed("solved", true);
+                else if (currentTestItem.type === 'river') gFeatureLayer.selectAll("g").filter(d => d.id === activeId).select(".river-hitbox").classed("solved", true);
+                else if (currentTestItem.type === 'mountain') gFeatureLayer.selectAll(".mountain").filter(d => d.id === activeId).classed("solved", true);
+                else gFeatureLayer.selectAll(".plas").filter(d => d.id === activeId).classed("solved", true);
+            } else {
+                let msg = `Helaas. Het was: ${currentTestItem.name}`;
+                if (currentTestItem.type === 'country') msg += ` (${currentTestItem.capital})`;
+                feedbackEl.innerText = msg;
+                feedbackEl.className = "test-feedback error";
+            }
+            document.getElementById('test-score').innerText = score;
+            startCountdown(nextTestQuestion, 'btn-test-action');
+        }
+
+        function renderFeatures(mode) {
+            gFeatureLayer.selectAll("*").remove();
+            d3.selectAll(".country").classed("solved", false).classed("active", false);
+            if (mode === 'countries') return;
+
+            let dataMountains = (mode === 'mountains' || mode === 'test' || mode === 'ai-riddle') ? mountainFeatures : [];
+            let dataRivers = (mode === 'rivers' || mode === 'test' || mode === 'ai-riddle') ? riverFeatures : [];
+            let dataPlas = (mode === 'plassen' || mode === 'test' || mode === 'ai-riddle') ? plasFeatures : [];
+
+            gFeatureLayer.selectAll("path.mountain").data(dataMountains).enter().append("path").attr("id", d => "m-" + d.id).attr("class", "mountain").attr("d", d => pathGenerator({ type: "Polygon", coordinates: d.coords })).on("click", handleFeatureClick);
+            
+            const rGroups = gFeatureLayer.selectAll("g.river-group").data(dataRivers).enter().append("g").attr("id", d => "r-" + d.id).attr("class", "river-group").on("click", handleFeatureClick);
+            rGroups.append("path").attr("class", "river-hitbox").attr("d", d => pathGenerator({ type: "LineString", coordinates: d.coords }));
+            rGroups.append("path").attr("class", "river-visual").attr("d", d => pathGenerator({ type: "LineString", coordinates: d.coords }));
+
+            gFeatureLayer.selectAll("path.plas").data(dataPlas).enter().append("path").attr("id", d => "p-" + d.id).attr("class", "plas").attr("d", d => pathGenerator({ type: "Polygon", coordinates: d.coords })).on("click", handleFeatureClick);
+        }
+
+        function autoZoomToModule(mode) {
+            let featuresToFit = [];
+            let padding = 0.9;
+            if (mode === 'countries') {
+                const customEuropeBox = { type: "Feature", geometry: { type: "Polygon", coordinates: [[[-24, 32], [26, 32], [26, 72], [-24, 72], [-24, 32]]] } };
+                fitBounds([customEuropeBox], 0.95); return;
+            } 
+            if (mode === 'mountains') featuresToFit = mountainFeatures.map(f=>({type:"Feature", geometry:{type:f.type, coordinates:f.coords}}));
+            if (mode === 'rivers') featuresToFit = riverFeatures.map(f=>({type:"Feature", geometry:{type:"LineString", coordinates:f.coords}}));
+            if (mode === 'plassen') featuresToFit = plasFeatures.map(f=>({type:"Feature", geometry:{type:f.type, coordinates:f.coords}}));
+            if (featuresToFit.length) fitBounds(featuresToFit, 0.75);
+        }
+
+        function fitBounds(features, paddingScale) {
+            if (!features.length) return;
+            const collection = { type: "FeatureCollection", features: features };
+            const bounds = pathGenerator.bounds(collection);
+            const dx = bounds[1][0] - bounds[0][0], dy = bounds[1][1] - bounds[0][1];
+            const x = (bounds[0][0] + bounds[1][0]) / 2, y = (bounds[0][1] + bounds[1][1]) / 2;
+            const scale = Math.min(8, paddingScale / Math.max(dx / width, dy / height));
+            const translate = [width / 2 - scale * x, height / 2 - scale * y];
+            svg.transition().duration(750).call(zoom.transform, d3.zoomIdentity.translate(translate[0], translate[1]).scale(scale));
+        }
+
+        function handleCountryClick(event, d) {
+            if (currentMode === 'ai-riddle') { checkAIRiddleAnswer(d.id); return; }
+            if (currentMode === 'test') return;
+            if (currentMode !== 'countries') return;
+            if (solvedSet.has(d.id)) return;
+            event.stopPropagation();
+            d3.selectAll(".country").classed("active", false);
+            d3.select(this).classed("active", true);
+            activeId = d.id;
+            openModal(d.name, this);
+        }
+
+        function handleFeatureClick(event, d) {
+            if (currentMode === 'ai-riddle') { checkAIRiddleAnswer(d.id); return; }
+            if (currentMode === 'test') return;
+            if (solvedSet.has(d.id)) return;
+            event.stopPropagation();
+            gFeatureLayer.selectAll(".active").classed("active", false);
+            
+            if (currentMode === 'rivers') d3.select(this).select(".river-hitbox").classed("active", true);
+            else d3.select(this).classed("active", true);
+            
+            activeId = d.id;
+            openModal(d.name, this);
+        }
+
+        function openModal(targetName, element) {
+            document.getElementById('input-1').value = "";
+            document.getElementById('input-2').value = "";
+            document.getElementById('feedback').innerText = "";
+            document.getElementById('feedback').className = "feedback-msg";
+            currentFailCount = 0;
+            document.getElementById('question-modal').style.display = 'block';
+            
+            if (currentMode === 'countries') {
+                document.getElementById('modal-title').innerText = "Identificeer Land";
+                document.getElementById('label-1').innerText = "Land";
+                document.getElementById('group-2').style.display = "block";
+            } else {
+                document.getElementById('modal-title').innerText = "Identificeer Locatie";
+                document.getElementById('label-1').innerText = "Naam";
+                document.getElementById('group-2').style.display = "none";
+            }
+            positionModal(element);
+            document.getElementById('input-1').focus();
+        }
+
+        function closeModal() {
+            document.getElementById('question-modal').style.display = 'none';
+            if (currentMode === 'countries') d3.selectAll(".country").classed("active", false);
+            else gFeatureLayer.selectAll(".active").classed("active", false);
+        }
+
+        function submitAnswer() {
+            if (!activeId) return;
+            let targetName = "", targetCapital = "", aliases = [];
+            let r1 = {correct:false}, r2 = {correct:true};
+
+            if (currentMode === 'countries') {
+                const data = countryData[activeId];
+                targetName = data.name; targetCapital = data.capital;
+                r1 = checkAnswer(document.getElementById('input-1').value, targetName, data.aliases || []);
+                r2 = checkAnswer(document.getElementById('input-2').value, targetCapital, []);
+            } else {
+                let dataList = currentMode === 'mountains' ? mountainFeatures : currentMode === 'rivers' ? riverFeatures : plasFeatures;
+                const data = dataList.find(i => i.id === activeId);
+                targetName = data.name; aliases = data.aliases || [];
+                r1 = checkAnswer(document.getElementById('input-1').value, targetName, aliases);
+            }
+
+            if (r1.correct && r2.correct) {
+                document.getElementById('feedback').innerText = "Correct!";
+                document.getElementById('feedback').className = "feedback-msg feedback-success";
+                solvedSet.add(activeId);
+                score += 10; solvedCount++;
+                
+                if (currentMode === 'countries') d3.select("#c-" + activeId).classed("solved", true).classed("active", false);
+                else if (currentMode === 'rivers') gFeatureLayer.selectAll("g").filter(d => d.id === activeId).select(".river-hitbox").classed("solved", true).classed("active", false);
+                else gFeatureLayer.selectAll("path").filter(d => d.id === activeId).classed("solved", true).classed("active", false);
+
+                updateSidebarDisplay();
+                addToLog(targetName, targetCapital);
+                setTimeout(() => { closeModal(); activeId = null; if (solvedCount % 5 === 0) confettiEffect(); }, 1000);
+            } else {
+                currentFailCount++;
+                document.getElementById('feedback').innerText = "Helaas, niet correct.";
+                document.getElementById('feedback').className = "feedback-msg feedback-error";
+                score = Math.max(0, score - 2);
+                updateSidebarDisplay();
+                if (currentMode === 'countries') {
+                    if (!r1.correct) { const len = Math.min(currentFailCount, targetName.length-1)||1; document.getElementById('input-1').value = targetName.substring(0, len); document.getElementById('input-1').classList.add('hint-active'); }
+                    if (!r2.correct) { const len = Math.min(currentFailCount, targetCapital.length-1)||1; document.getElementById('input-2').value = targetCapital.substring(0, len); document.getElementById('input-2').classList.add('hint-active'); }
+                } else {
+                    if (!r1.correct) { const len = Math.min(currentFailCount, targetName.length-1)||1; document.getElementById('input-1').value = targetName.substring(0, len); document.getElementById('input-1').classList.add('hint-active'); }
+                }
+                document.getElementById('input-1').focus();
+            }
+        }
+
+        function checkAnswer(input, target, aliases) {
+            const i = input.trim().toLowerCase();
+            const t = target.toLowerCase();
+            if (i === t) return { correct: true };
+            for (let a of aliases) if (i === a.toLowerCase()) return { correct: true };
+            if (levenshteinDistance(i, t) <= (t.length<=4?1:2) && levenshteinDistance(i,t)>0) return { correct: true };
+            for (let a of aliases) if (levenshteinDistance(i, a.toLowerCase()) <= (a.length<=4?1:2)) return { correct: true };
+            return { correct: false };
+        }
+
+        function levenshteinDistance(a, b) {
+            const matrix = [];
+            for (let i = 0; i <= b.length; i++) matrix[i] = [i];
+            for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+            for (let i = 1; i <= b.length; i++) {
+                for (let j = 1; j <= a.length; j++) {
+                    if (b.charAt(i - 1) == a.charAt(j - 1)) matrix[i][j] = matrix[i - 1][j - 1];
+                    else matrix[i][j] = Math.min(matrix[i - 1][j - 1] + 1, Math.min(matrix[i][j - 1] + 1, matrix[i - 1][j] + 1));
+                }
+            }
+            return matrix[b.length][a.length];
+        }
+
+        function positionModal(element) {
+            if (window.innerWidth <= 768) { document.getElementById('question-modal').style.left = ''; return; }
+            const bbox = element.getBBox();
+            const ctm = gMap.node().getScreenCTM();
+            const cx = bbox.x + bbox.width / 2;
+            const cy = bbox.y + bbox.height / 2;
+            const pt = svg.node().createSVGPoint(); pt.x = cx; pt.y = cy;
+            const sp = pt.matrixTransform(ctm);
+            const mw = 320, mh = 250, cw = document.getElementById('map-container').clientWidth, ch = document.getElementById('map-container').clientHeight;
+            let l = sp.x + 50, t = sp.y - 100;
+            if (l + mw > cw) l = sp.x - 340;
+            if (t < 20) t = 20; if (t + mh > ch) t = ch - mh;
+            const m = document.getElementById('question-modal'); m.style.left = l + "px"; m.style.top = t + "px";
+        }
+
+        function updateSidebarDisplay() {
+            document.getElementById('score-val').innerText = score;
+            document.getElementById('count-val').innerText = solvedCount;
+        }
+
+        function addToLog(name, capital) {
+            document.getElementById('empty-state').style.display = 'none';
+            const div = document.createElement('div'); div.className = 'log-entry';
+            let txt = `<span><span class="check">✔</span> <b>${name}</b>`;
+            if (capital) txt += ` (${capital})`;
+            txt += `</span>`;
+            div.innerHTML = txt;
+            document.getElementById('log-list').insertBefore(div, document.getElementById('log-list').firstChild);
+        }
+
+        function removeHint(e) { if (e.target.classList.contains('hint-active')) { e.target.classList.remove('hint-active'); e.target.value = ''; } }
+        
+        document.getElementById('input-1').addEventListener("focus", removeHint); document.getElementById('input-1').addEventListener("input", removeHint);
+        document.getElementById('input-2').addEventListener("focus", removeHint); document.getElementById('input-2').addEventListener("input", removeHint);
+        document.getElementById('input-1').addEventListener("keypress", (e) => { if(e.key === "Enter") submitAnswer(); });
+        document.getElementById('input-2').addEventListener("keypress", (e) => { if(e.key === "Enter") submitAnswer(); });
+        document.getElementById('test-inp-name').addEventListener("keypress", (e) => { if(e.key === "Enter") submitTestAnswer(); });
+        document.getElementById('test-inp-capital').addEventListener("keypress", (e) => { if(e.key === "Enter") submitTestAnswer(); });
+        
+        svg.on("click", (e) => { if(e.target.tagName === 'svg') closeModal(); });
+        
+        function continueTest() { document.getElementById('report-overlay').style.display = 'none'; nextTestQuestion(); }
+        function showReport(fin) {
+            document.getElementById('report-score-val').innerText = score;
+            document.getElementById('report-overlay').style.display = 'flex';
+            if (fin) {
+                document.getElementById('report-title').innerText = "Klaar!";
+                document.getElementById('report-msg').innerText = "Test voltooid.";
+                const btn = document.querySelector('.btn-continue');
+                btn.innerText = "Opnieuw";
+                btn.onclick = () => switchModule('test');
+            } else {
+                document.getElementById('report-title').innerText = "Tussenstand";
+                document.getElementById('report-msg').innerText = "Even pauzeren?";
+                const btn = document.querySelector('.btn-continue');
+                btn.innerText = "Verder doen";
+                btn.onclick = continueTest;
+            }
+        }
+        function confettiEffect() { confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } }); }
+
+    </script>
+</body>
+</html>
